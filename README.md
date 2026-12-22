@@ -4,6 +4,7 @@ A small macOS chat app for a home network. No server, no accounts, no third-part
 
 - Shows who is on the network (green dot = online).
 - One-to-one chats with history that survives restarts.
+- A menu bar icon lists who is online and shows the number of unread messages.
 - A message to someone offline is kept and sent when they come back. Your app must be running then.
 
 ## Requirements
@@ -15,29 +16,37 @@ A small macOS chat app for a home network. No server, no accounts, no third-part
 xcode-select --install
 ```
 
-## Build and run
+## Install
 
 ```bash
 git clone https://github.com/rsvlabs/LANChat.git
 ```
 
 ```bash
-cd LANChat && sh build.sh
+cd LANChat && sh install.sh
 ```
 
-```bash
-cp -R build/LANChat.app /Applications/ && open /Applications/LANChat.app
-```
-
+This builds the app, puts it in `/Applications` and opens it.
 Do this on each Mac, and allow **Local Network** access if macOS asks.
 
-Closing the window leaves the app running so messages still arrive. Quit with Cmd+Q.
+Closing the window leaves the app running so messages still arrive; reopen it from the menu bar icon.
+Quit with Cmd+Q or from the menu bar.
 
-To update later, quit the app, then:
+## Upgrade
+
+From the cloned folder:
 
 ```bash
-git pull && sh build.sh && rm -rf /Applications/LANChat.app && cp -R build/LANChat.app /Applications/
+sh install.sh --update
 ```
+
+This gets the latest source, builds it, quits the running app, replaces it and opens it again.
+Chat history is kept. If the build fails, the installed app is left as it was.
+
+Without `--update` the script installs the source as it is. Other options: `--no-open`, and
+`INSTALL_DIR="$HOME/Applications"` if you cannot write to `/Applications`.
+
+To build without installing, run `sh build.sh`.
 
 ### Copying the app instead of building it
 
@@ -68,6 +77,7 @@ Use it only on a network you trust.
 | `Sources/Node.swift` | Bonjour discovery, sending and receiving |
 | `Sources/Wire.swift` | Message format and encryption |
 | `Sources/Store.swift` | History on disk |
+| `tools/make-icon.swift` | Draws the app icon (`sh tools/make-icon.sh` to regenerate) |
 
 Run the tests (two peers in one process):
 
@@ -75,7 +85,7 @@ Run the tests (two peers in one process):
 sh test.sh
 ```
 
-To try two copies on one Mac, after building:
+To try two copies on one Mac, after `sh build.sh`:
 
 ```bash
 open -n build/LANChat.app && open -n --env LANCHAT_PROFILE=test build/LANChat.app

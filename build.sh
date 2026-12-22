@@ -4,7 +4,8 @@ set -e
 cd "$(dirname "$0")"
 app=build/LANChat.app
 rm -rf "$app" build/LANChat.zip
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
 
 for arch in arm64 x86_64; do
     swiftc -O -swift-version 5 -parse-as-library -target "$arch-apple-macos14.0" \

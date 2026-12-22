@@ -10,7 +10,8 @@ struct Contact: Identifiable {
 }
 
 final class Model: ObservableObject {
-    @Published var selected: UUID? { didSet { markRead() } }
+    // Marked read after the selection is stored, so the chat on screen is the one cleared.
+    @Published var selected: UUID? { didSet { DispatchQueue.main.async { self.markRead() } } }
     @Published var drafts: [UUID: String] = [:]
     @Published var problem: String?
 
@@ -84,14 +85,21 @@ final class Model: ObservableObject {
         }
     }
 
+    var unread: Int {
+        node?.store.conversations.values.reduce(0) { $0 + $1.unread } ?? 0
+    }
+
     private func changed() {
         objectWillChange.send()
-        let unread = node?.store.conversations.values.reduce(0) { $0 + $1.unread } ?? 0
         NSApp?.dockTile.badgeLabel = unread > 0 ? "\(unread)" : nil
     }
 
-    private func markRead() {
-        guard NSApp?.isActive == true, NSApp.windows.contains(where: \.isVisible),
+    func markRead() {
+        // The menu bar item is a window too, so look for the chat window itself.
+        let chatShowing = NSApp?.windows.contains {
+            $0.identifier?.rawValue.hasPrefix("main") == true && $0.isVisible && !$0.isMiniaturized
+        } ?? false
+        guard NSApp?.isActive == true, chatShowing,
               let peer = selected, let node, (node.store.conversations[peer]?.unread ?? 0) > 0 else { return }
         try? node.store.update(peer) { $0.unread = 0 }
         changed()
@@ -132,6 +140,7 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 560, minHeight: 360)
+        .onAppear { DispatchQueue.main.async { model.markRead() } }
     }
 
     private func chat(_ contact: Contact) -> some View {
@@ -183,6 +192,34 @@ struct MainView: View {
     }
 }
 
+/// The menu under the status bar icon.
+struct StatusMenu: View {
+    @ObservedObject var model: Model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let online = model.contacts.filter(\.online)
+        let waiting = model.contacts.filter { !$0.online && $0.unread > 0 }
+        if online.isEmpty { Text("Nobody else is online") }
+        ForEach(online + waiting) { contact in
+            Button((contact.online ? "🟢 " : "⚪️ ") + contact.name
+                   + (contact.unread > 0 ? "  (\(contact.unread) new)" : "")) {
+                model.selected = contact.id
+                showWindow()
+            }
+        }
+        Divider()
+        Button("Open LANChat") { showWindow() }
+        Button("Quit LANChat") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+
+    private func showWindow() {
+        openWindow(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
 /// Closing the window leaves the app running, so messages still arrive.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -195,5 +232,12 @@ struct LANChatApp: App {
 
     var body: some Scene {
         Window("LANChat", id: "main") { MainView(model: model) }
+        MenuBarExtra {
+            StatusMenu(model: model)
+        } label: {
+            // Filled, with a count, while there are unread messages.
+            Image(systemName: model.unread > 0 ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
+            if model.unread > 0 { Text("\(model.unread)") }
+        }
     }
 }
